@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0b0d">
+<title>BOLT-LOG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Share+Tech+Mono&family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0b0d;--plate:#17171b;--steel:#202026;
+  --rim:#333340;--rim2:#44445a;--text:#e0dfd8;--dim:#6a6a7a;
+  --orange:#FF5500;--amber:#FFAA00;--teal:#00FFCC;--red:#FF2244;
+  --font-d:'Bebas Neue',monospace;
+  --font-m:'Share Tech Mono',monospace;
+  --font-ui:'Barlow Condensed',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:var(--font-ui);-webkit-tap-highlight-color:transparent;
+  user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+
+/* ─── HEADER ─────────────────────────────── */
+#hdr{display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;height:50px;flex-shrink:0;background:var(--steel);
+  border-bottom:2px solid var(--rim);position:relative;z-index:100}
+#hdr::after{content:'';position:absolute;bottom:-2px;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--orange) 30%,var(--amber) 50%,var(--orange) 70%,transparent);opacity:.6}
+.logo{font-family:var(--font-d);font-size:30px;letter-spacing:5px;color:var(--text)}
+.logo em{color:var(--orange);font-style:normal}
+.logo sub{font-family:var(--font-m);font-size:9px;color:var(--dim);letter-spacing:2px;vertical-align:middle;margin-left:4px}
+.hbtns{display:flex;gap:6px}
+.hbtn{background:var(--plate);border:1px solid var(--rim);color:var(--dim);
+  font-family:var(--font-m);font-size:11px;padding:5px 11px;cursor:pointer;
+  border-radius:2px;transition:all .15s;white-space:nowrap;letter-spacing:.5px}
+.hbtn:hover{border-color:var(--orange);color:var(--orange);background:rgba(255,85,0,.08)}
+
+/* ─── CANVAS ─────────────────────────────── */
+#cvs{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab}
+#cvs.panning{cursor:grabbing}
+#world{position:absolute;top:0;left:0;width:3200px;height:3200px;
+  transform-origin:0 0;will-change:transform;background-color:#0e0e11;
+  background-image:radial-gradient(circle,#252532 1.5px,transparent 1.5px);
+  background-size:80px 80px}
+#csvg{position:absolute;top:0;left:0;width:3200px;height:3200px;pointer-events:none;overflow:visible}
+.cpath{fill:none;stroke:#44445a;stroke-width:2;stroke-dasharray:8 4;
+  pointer-events:stroke;cursor:pointer;transition:stroke .2s}
+.cpath:hover{stroke:var(--red);stroke-dasharray:none;stroke-width:2.5}
+
+/* ─── CARDS ──────────────────────────────── */
+.blc{position:absolute;top:0;left:0;
+  background:linear-gradient(145deg,#1d1d22 0%,#18181d 50%,#1d1d22 100%);
+  border:1px solid var(--rim);border-radius:3px;cursor:grab;will-change:transform;overflow:visible;
+  box-shadow:0 0 0 1px rgba(255,255,255,.04) inset,0 6px 28px rgba(0,0,0,.7);
+  transition:box-shadow .2s,border-color .2s}
+.blc:hover{border-color:var(--rim2);
+  box-shadow:0 0 0 1px rgba(255,255,255,.06) inset,0 8px 32px rgba(0,0,0,.8),0 0 0 1px rgba(255,85,0,.2)}
+.blc.locked{cursor:default;border-color:#55556a}
+
+/* ACCENT STRIPE — 6px thick */
+.blc::before{content:'';position:absolute;
+  top:0;left:0;right:0;height:6px;
+  background:var(--ca,var(--orange));
+  border-radius:3px 3px 0 0;
+  opacity:.9}
+
+.blc.csrc{box-shadow:0 0 0 2px var(--orange),0 8px 32px rgba(0,0,0,.8)!important;border-color:var(--orange)!important}
+.blc.ctgt{box-shadow:0 0 0 2px var(--teal),0 8px 32px rgba(0,0,0,.8)!important;border-color:var(--teal)!important}
+
+/* ─── LOCK BOLT TR (hex, orange) ─────────── */
+.bolt-lock{position:absolute;top:-9px;right:-9px;width:30px;height:30px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:20}
+.bolt-lock-face{width:22px;height:22px;
+  background:radial-gradient(circle at 38% 32%,#5a5a68,#28282e);
+  border:1.5px solid #505060;
+  clip-path:polygon(50% 0%,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);
+  display:flex;align-items:center;justify-content:center;
+  transition:background .3s,border-color .3s,box-shadow .3s}
+.bolt-lock-slot{width:9px;height:2.5px;background:#6a6a78;border-radius:1px;
+  transition:background .3s;transform-origin:center}
+.bolt-lock.locked .bolt-lock-face{
+  background:radial-gradient(circle at 38% 32%,var(--amber),#a03800);
+  border-color:var(--orange);box-shadow:0 0 8px rgba(255,85,0,.6)}
+.bolt-lock.locked .bolt-lock-slot{background:rgba(255,220,100,.7);transform:rotate(150deg)}
+@keyframes tighten{0%{transform:rotate(0)}30%{transform:rotate(80deg)}60%{transform:rotate(130deg)}80%{transform:rotate(145deg)}100%{transform:rotate(150deg)}}
+@keyframes loosen{0%{transform:rotate(150deg)}40%{transform:rotate(60deg)}100%{transform:rotate(0)}}
+.bolt-lock.animT .bolt-lock-slot{animation:tighten .4s cubic-bezier(.4,0,.2,1) forwards}
+.bolt-lock.animL .bolt-lock-slot{animation:loosen .4s cubic-bezier(.4,0,.2,1) forwards}
+
+/* ─── CONNECT BOLTS TL & BR (round, teal) ── */
+.bolt-conn{position:absolute;width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:20}
+.bolt-conn.tl{top:-8px;left:-8px}
+.bolt-conn.br{bottom:-8px;right:-8px}
+.bolt-conn-face{width:20px;height:20px;border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#4a4a58,#24242c);
+  border:1.5px solid #484858;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .2s,border-color .2s,box-shadow .2s;position:relative}
+/* crosshair slot */
+.bolt-conn-face::before,.bolt-conn-face::after{
+  content:'';position:absolute;background:#585870;border-radius:1px;transition:background .2s}
+.bolt-conn-face::before{width:9px;height:2px}
+.bolt-conn-face::after{width:2px;height:9px}
+.bolt-conn:hover .bolt-conn-face{border-color:#888;background:radial-gradient(circle at 38% 32%,#5a5a70,#2c2c38)}
+/* source bolt: pulsing teal */
+.bolt-conn.active .bolt-conn-face{
+  background:radial-gradient(circle at 38% 32%,#00d9b0,#004d40);
+  border-color:var(--teal)}
+.bolt-conn.active .bolt-conn-face::before,
+.bolt-conn.active .bolt-conn-face::after{background:rgba(200,255,240,.85)}
+@keyframes bPulse{0%,100%{box-shadow:0 0 4px rgba(0,255,204,.25)}50%{box-shadow:0 0 14px rgba(0,255,204,.75)}}
+.bolt-conn.active .bolt-conn-face{animation:bPulse 1.1s ease-in-out infinite}
+/* target bolt: glow hint */
+.blc.ctgt .bolt-conn .bolt-conn-face{border-color:#00ffcc66}
+
+/* ─── BL decorative rivet ─────────────────── */
+.corner-rivet{position:absolute;bottom:-5px;left:-5px;width:12px;height:12px;
+  background:radial-gradient(circle at 40% 35%,#3a3a48,#1e1e26);
+  border:1px solid #303040;border-radius:50%;pointer-events:none;z-index:10;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+
+/* ─── CARD CONTENT ───────────────────────── */
+.cc{position:absolute;inset:14px 14px 12px 14px;
+  display:flex;flex-direction:column;gap:5px;overflow:hidden;pointer-events:none}
+.ct{font-family:var(--font-ui);font-weight:700;font-size:13px;letter-spacing:.4px;
+  color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2;
+  margin-top:2px}
+.ct.empty{color:var(--dim);font-weight:400;font-style:italic}
+.cg{display:flex;flex-wrap:wrap;gap:3px;overflow:hidden;max-height:18px}
+.ctg{font-family:var(--font-m);font-size:9px;padding:1px 5px;border-radius:1px;
+  background:rgba(255,85,0,.12);border:1px solid rgba(255,85,0,.25);
+  color:rgba(255,170,0,.8);white-space:nowrap}
+.ctxt{font-family:var(--font-m);font-size:10px;color:#7a7a8a;line-height:1.55;overflow:hidden;flex:1}
+.cimg{width:100%;object-fit:cover;border-radius:2px;flex:1;min-height:0;border:1px solid var(--rim)}
+.csl{position:absolute;bottom:5px;right:10px;font-family:var(--font-m);font-size:8px;color:var(--rim2);letter-spacing:1px}
+.lock-badge{position:absolute;bottom:6px;left:12px;font-family:var(--font-m);font-size:8px;
+  letter-spacing:1px;color:var(--amber);display:none}
+.blc.locked .lock-badge{display:block}
+
+/* ─── TOOLBAR ────────────────────────────── */
+#tbar{display:flex;justify-content:center;align-items:center;
+  padding:10px 16px;height:66px;flex-shrink:0;background:var(--steel);
+  border-top:2px solid var(--rim);gap:12px;position:relative;z-index:100}
+#tbar::before{content:'';position:absolute;top:-2px;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--orange) 30%,var(--amber) 50%,var(--orange) 70%,transparent);opacity:.4}
+#btn-add{background:linear-gradient(135deg,#FF5500,#cc3300);border:none;color:#000;
+  font-family:var(--font-d);font-size:22px;letter-spacing:3px;padding:10px 36px;
+  cursor:pointer;border-radius:2px;
+  box-shadow:0 2px 16px rgba(255,85,0,.4),0 0 0 1px rgba(255,140,0,.3);transition:transform .1s}
+#btn-add:active{transform:scale(.96)}
+
+/* ─── SIZE PICKER ────────────────────────── */
+#spick{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);
+  background:var(--steel);border:1px solid var(--rim2);border-radius:4px;
+  display:flex;gap:10px;padding:14px;z-index:300;
+  box-shadow:0 -4px 32px rgba(0,0,0,.9),0 0 0 1px rgba(255,85,0,.15)}
+#spick.h{display:none}
+.sopt{display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
+  padding:10px 12px;border-radius:3px;border:1px solid var(--rim);background:var(--plate);transition:all .15s}
+.sopt:hover{border-color:var(--orange);background:rgba(255,85,0,.08)}
+.spv{background:var(--rim);border:1px solid var(--rim2);border-radius:1px}
+.sopt span{font-family:var(--font-m);font-size:10px;color:var(--dim);letter-spacing:1px}
+.sopt:hover span{color:var(--orange)}
+
+/* ─── MODAL ──────────────────────────────── */
+#mover{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:400;display:flex;align-items:flex-end}
+#mover.h{display:none}
+#mwrap{background:var(--steel);border:1px solid var(--rim2);border-bottom:none;
+  border-radius:10px 10px 0 0;width:100%;max-height:90vh;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;padding:18px 18px 32px;display:flex;flex-direction:column;gap:14px}
+.mdrg{width:36px;height:4px;background:var(--rim2);border-radius:2px;margin:0 auto -4px}
+.mlbl{font-family:var(--font-m);font-size:9px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:5px}
+.minp{background:#111118;border:1px solid var(--rim);border-radius:3px;color:var(--text);
+  font-family:var(--font-ui);font-size:16px;font-weight:600;padding:10px 13px;
+  width:100%;outline:none;transition:border-color .2s;-webkit-appearance:none;appearance:none}
+.minp:focus{border-color:var(--orange)}
+.minp::placeholder{color:var(--dim)}
+textarea.minp{resize:vertical;min-height:80px;font-family:var(--font-m);font-size:12px;font-weight:400;line-height:1.65}
+
+/* TAG SUGGESTIONS */
+#tagsugg{display:flex;flex-wrap:wrap;gap:6px;min-height:0}
+#tagsugg.empty{display:none}
+.tsugg{font-family:var(--font-m);font-size:10px;padding:3px 9px;border-radius:2px;
+  border:1px solid var(--rim2);color:var(--dim);cursor:pointer;
+  background:var(--plate);transition:all .15s;letter-spacing:.5px}
+.tsugg:hover{border-color:var(--amber);color:var(--amber)}
+.tsugg.on{background:rgba(255,170,0,.12);border-color:var(--amber);color:var(--amber)}
+
+/* COLORS */
+.crow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cdot{width:28px;height:28px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+  transition:transform .15s,border-color .15s;flex-shrink:0}
+.cdot:hover{transform:scale(1.2)}
+.cdot.sel{border-color:#fff;transform:scale(1.15)}
+
+/* IMAGE */
+.imgbox{display:flex;flex-direction:column;gap:8px}
+#mprev{width:100%;max-height:200px;object-fit:cover;border-radius:3px;border:1px solid var(--rim);display:none}
+.imgrow{display:flex;gap:8px}
+.bimg{flex:1;background:var(--plate);border:1px dashed var(--rim2);color:var(--dim);
+  font-family:var(--font-ui);font-size:14px;font-weight:600;letter-spacing:.5px;
+  padding:12px;border-radius:3px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;transition:all .15s}
+.bimg:hover{border-color:var(--orange);color:var(--orange)}
+.bclr{background:transparent;border:1px solid var(--rim);color:var(--dim);
+  font-family:var(--font-ui);font-size:13px;font-weight:600;
+  padding:12px 14px;border-radius:3px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.bclr:hover{border-color:var(--red);color:var(--red)}
+.img-hint{font-family:var(--font-m);font-size:9px;color:var(--dim);letter-spacing:.5px;text-align:center}
+
+/* FOOT */
+.mfoot{display:flex;gap:10px;margin-top:4px}
+.bpri{flex:1;background:linear-gradient(135deg,#FF5500,#cc3300);border:none;color:#000;
+  font-family:var(--font-d);font-size:20px;letter-spacing:2px;padding:12px;border-radius:3px;
+  cursor:pointer;box-shadow:0 2px 12px rgba(255,85,0,.3);transition:opacity .15s}
+.bpri:active{opacity:.85}
+.bdel{background:transparent;border:1px solid var(--rim);color:var(--dim);
+  font-family:var(--font-ui);font-size:14px;font-weight:600;
+  padding:12px 16px;border-radius:3px;cursor:pointer;transition:all .15s}
+.bdel:hover{border-color:var(--red);color:var(--red)}
+
+/* ─── HINTS & TOAST ─────────────────────── */
+#chint{position:fixed;top:58px;left:50%;transform:translateX(-50%);
+  background:rgba(0,255,204,.1);border:1px solid var(--teal);color:var(--teal);
+  font-family:var(--font-m);font-size:11px;padding:5px 18px;border-radius:20px;
+  z-index:200;display:none;letter-spacing:.5px;pointer-events:none;white-space:nowrap}
+#chint.s{display:block}
+#toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%) translateY(12px);
+  background:var(--steel);border:1px solid var(--rim2);color:var(--text);
+  font-family:var(--font-m);font-size:11px;padding:7px 20px;border-radius:20px;
+  z-index:500;opacity:0;transition:all .25s;pointer-events:none;letter-spacing:.5px}
+#toast.s{opacity:1;transform:translateX(-50%) translateY(0)}
+#scalabel{position:fixed;bottom:76px;right:12px;font-family:var(--font-m);
+  font-size:9px;color:var(--rim2);letter-spacing:1px;pointer-events:none;z-index:150}
+#legend{position:fixed;top:58px;left:12px;font-family:var(--font-m);font-size:8px;
+  color:var(--dim);letter-spacing:.5px;line-height:2;pointer-events:none;z-index:150}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr">
+    <div class="logo">BOLT<em>—</em>LOG<sub>v1.2</sub></div>
+    <div class="hbtns">
+      <button class="hbtn" id="btn-export">↑ JSON</button>
+      <button class="hbtn" id="btn-import">↓ JSON</button>
+    </div>
+  </header>
+  <div id="cvs">
+    <div id="world">
+      <svg id="csvg">
+        <defs>
+          <marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0,10 3.5,0 7" fill="#44445a"/>
+          </marker>
+          <marker id="ah-teal" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0,10 3.5,0 7" fill="#00FFCC"/>
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </div>
+  <div id="tbar">
+    <button id="btn-add">＋ BOLT-LOG</button>
+  </div>
+</div>
+
+<!-- SIZE PICKER -->
+<div id="spick" class="h">
+  <div class="sopt" data-sz="1x1"><div class="spv" style="width:44px;height:44px"></div><span>1×1</span></div>
+  <div class="sopt" data-sz="2x2"><div class="spv" style="width:76px;height:76px"></div><span>2×2</span></div>
+  <div class="sopt" data-sz="4x2"><div class="spv" style="width:120px;height:60px"></div><span>4×2</span></div>
+</div>
+
+<!-- MODAL -->
+<div id="mover" class="h">
+  <div id="mwrap">
+    <div class="mdrg"></div>
+
+    <div>
+      <div class="mlbl">タイトル</div>
+      <input class="minp" id="mtit" type="text" placeholder="無題ログ..." autocomplete="off">
+    </div>
+
+    <div>
+      <div class="mlbl">タグ（カンマ区切り）</div>
+      <input class="minp" id="mtag" type="text" placeholder="設計, アイデア, 要確認..." autocomplete="off">
+      <div style="height:8px"></div>
+      <div id="tagsugg" class="empty"></div>
+    </div>
+
+    <div>
+      <div class="mlbl">詳細テキスト</div>
+      <textarea class="minp" id="mtxt" placeholder="仕様、メモ、ブレスト..."></textarea>
+    </div>
+
+    <div class="imgbox">
+      <div class="mlbl">画像</div>
+      <img id="mprev" alt="">
+      <div class="imgrow">
+        <button class="bimg" id="mbtnimg">📷 &nbsp;画像を選択</button>
+        <button class="bclr" id="mbtnclr">✕ 削除</button>
+      </div>
+      <div class="img-hint">カメラ・ライブラリ・ファイルから選択できます</div>
+      <input type="file" id="mfinp" accept="image/*" style="display:none">
+    </div>
+
+    <div>
+      <div class="mlbl">アクセントカラー</div>
+      <div class="crow" id="mcolors">
+        <div class="cdot" data-c="#FF5500" style="background:#FF5500"></div>
+        <div class="cdot" data-c="#FFAA00" style="background:#FFAA00"></div>
+        <div class="cdot" data-c="#00FFCC" style="background:#00FFCC"></div>
+        <div class="cdot" data-c="#FF2244" style="background:#FF2244"></div>
+        <div class="cdot" data-c="#8844FF" style="background:#8844FF"></div>
+        <div class="cdot" data-c="#44AAFF" style="background:#44AAFF"></div>
+        <div class="cdot" data-c="#22CC44" style="background:#22CC44"></div>
+        <div class="cdot" data-c="#FF66AA" style="background:#FF66AA"></div>
+      </div>
+    </div>
+
+    <div class="mfoot">
+      <button class="bdel" id="mbdel">削除</button>
+      <button class="bpri" id="mbsav">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="chint"></div>
+<div id="toast"></div>
+<div id="scalabel">×1.0</div>
+<div id="legend">
+  <span style="color:var(--orange)">⬡</span> 右上 = ロック &nbsp;
+  <span style="color:var(--teal)">●</span> 左上/右下 = 連結 &nbsp;
+  <span style="color:var(--dim)">連結線タップ = 削除</span>
+</div>
+<input type="file" id="jimp" accept=".json" style="display:none">
+
+<script>
+'use strict';
+const GRID=80,CVSZ=3200;
+const SIZES={'1x1':{w:160,h:160},'2x2':{w:320,h:320},'4x2':{w:640,h:320}};
+
+/* ── STATE ─────────────────────────────────
+   Connection format (v1.2):
+   { from: cid, fp: 'tl'|'br', to: cid, tp: 'tl'|'br' }
+   csrc: null | { cid, port:'tl'|'br' }
+─────────────────────────────────────────── */
+let S={cards:[],conns:[]};
+let vp={px:0,py:0,sc:1};
+let panning=false,panSt=null,dragging=false,dragSt=null,pinchSt=null,cvsRect=null;
+let editId=null,pendingImg=null;
+let csrc=null; // {cid, port} or null
+
+const cvs=document.getElementById('cvs');
+const world=document.getElementById('world');
+const csvg=document.getElementById('csvg');
+const spick=document.getElementById('spick');
+const mover=document.getElementById('mover');
+const chint=document.getElementById('chint');
+const toast=document.getElementById('toast');
+const scalabel=document.getElementById('scalabel');
+const EL={}; // card id -> DOM element
+
+/* ════ VIEWPORT ════════════════════════════ */
+function applyVp(){
+  world.style.transform=`translate(${vp.px}px,${vp.py}px) scale(${vp.sc})`;
+  scalabel.textContent='×'+vp.sc.toFixed(1);
+}
+function s2w(sx,sy){return{x:(sx-vp.px)/vp.sc,y:(sy-vp.py)/vp.sc}}
+function clampVp(){
+  const sw=cvs.clientWidth,sh=cvs.clientHeight,sc=CVSZ*vp.sc;
+  vp.px=Math.max(sw*.15-sc,Math.min(sw*.85,vp.px));
+  vp.py=Math.max(sh*.15-sc,Math.min(sh*.85,vp.py));
+}
+
+/* ════ BOLT POSITIONS ══════════════════════
+   World coords of bolt center for a card+port.
+   TL bolt center = card corner TL
+   BR bolt center = card corner BR
+════════════════════════════════════════════ */
+function boltPos(c,port){
+  const sz=SIZES[c.size];
+  if(port==='tl') return {x:c.x,     y:c.y};
+  if(port==='br') return {x:c.x+sz.w,y:c.y+sz.h};
+  return {x:c.x+sz.w/2,y:c.y+sz.h/2};
+}
+
+/* ════ RENDER ALL ══════════════════════════ */
+function renderAll(){applyVp();renderCards();renderConns()}
+
+function renderCards(){
+  const ids=new Set(S.cards.map(c=>c.id));
+  for(const id of Object.keys(EL)){if(!ids.has(id)){EL[id].remove();delete EL[id]}}
+  for(const c of S.cards){if(!EL[c.id])EL[c.id]=buildCardEl(c);syncCardEl(c)}
+}
+
+function buildCardEl(c){
+  const sz=SIZES[c.size];
+  const el=document.createElement('div');
+  el.className='blc';el.dataset.id=c.id;
+  el.style.width=sz.w+'px';el.style.height=sz.h+'px';
+
+  /* TL — connect bolt */
+  const btl=mkConnBolt('tl');
+  btl.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
+  btl.addEventListener('click',e=>{e.stopPropagation();handleConn(c.id,'tl')});
+  el.appendChild(btl);
+
+  /* TR — lock bolt */
+  const btr=document.createElement('div');btr.className='bolt-lock';
+  btr.innerHTML='<div class="bolt-lock-face"><div class="bolt-lock-slot"></div></div>';
+  btr.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
+  btr.addEventListener('click',e=>{e.stopPropagation();toggleLock(c.id)});
+  el.appendChild(btr);
+
+  /* BR — connect bolt */
+  const bbr=mkConnBolt('br');
+  bbr.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()});
+  bbr.addEventListener('click',e=>{e.stopPropagation();handleConn(c.id,'br')});
+  el.appendChild(bbr);
+
+  /* BL — decorative rivet */
+  const riv=document.createElement('div');riv.className='corner-rivet';el.appendChild(riv);
+
+  /* Content */
+  const cc=document.createElement('div');cc.className='cc';
+  cc.innerHTML='<div class="ct"></div><div class="cg"></div><div class="ctxt"></div>'
+    +'<img class="cimg" alt="" style="display:none"><div class="csl">'+c.size+'</div>';
+  el.appendChild(cc);
+
+  /* Lock badge */
+  const lb=document.createElement('div');lb.className='lock-badge';lb.textContent='■ LOCKED';
+  el.appendChild(lb);
+
+  setupCardPtrs(el,c.id);
+  world.appendChild(el);
+  return el;
+}
+
+function mkConnBolt(port){
+  const b=document.createElement('div');b.className=`bolt-conn ${port}`;b.dataset.port=port;
+  b.innerHTML='<div class="bolt-conn-face"></div>';return b;
+}
+
+function syncCardEl(c){
+  const el=EL[c.id];if(!el)return;
+  const sz=SIZES[c.size];
+  el.style.transform=`translate3d(${c.x}px,${c.y}px,0)`;
+  el.style.setProperty('--ca',c.color||'#FF5500');
+  el.style.width=sz.w+'px';el.style.height=sz.h+'px';
+
+  /* lock bolt */
+  el.querySelector('.bolt-lock').classList.toggle('locked',!!c.locked);
+  el.classList.toggle('locked',!!c.locked);
+
+  /* connect bolt highlights — per-bolt */
+  el.querySelectorAll('.bolt-conn').forEach(b=>{
+    const isSrc=csrc&&csrc.cid===c.id&&csrc.port===b.dataset.port;
+    b.classList.toggle('active',!!isSrc);
+  });
+  el.classList.toggle('csrc',!!(csrc&&csrc.cid===c.id));
+  el.classList.toggle('ctgt',!!(csrc&&csrc.cid!==c.id));
+
+  /* title */
+  const tEl=el.querySelector('.ct');
+  tEl.textContent=c.title||'無題';tEl.classList.toggle('empty',!c.title);
+
+  /* tags */
+  const gEl=el.querySelector('.cg');gEl.innerHTML='';
+  if(c.tags){c.tags.split(',').map(t=>t.trim()).filter(Boolean).forEach(t=>{
+    const s=document.createElement('span');s.className='ctg';s.textContent='#'+t;gEl.appendChild(s);
+  })}
+
+  /* text */
+  el.querySelector('.ctxt').textContent=(c.size!=='1x1'&&c.text)?c.text:'';
+
+  /* image — never show broken icon */
+  const im=el.querySelector('.cimg');
+  if(c.image){
+    if(im.dataset.src!==c.image){im.dataset.src=c.image;im.src=c.image}
+    im.style.display='';im.style.maxHeight=c.size==='1x1'?'72px':'';
+  }else{
+    im.style.display='none';im.removeAttribute('src');im.dataset.src='';
+  }
+}
+
+function renderConns(){
+  csvg.querySelectorAll('.cpath').forEach(p=>p.remove());
+  for(const cn of S.conns){
+    const a=S.cards.find(c=>c.id===cn.from);
+    const b=S.cards.find(c=>c.id===cn.to);
+    if(!a||!b)continue;
+
+    /* Get exact bolt positions */
+    const pa=boltPos(a, cn.fp||'br');
+    const pb=boltPos(b, cn.tp||'tl');
+    const dx=pb.x-pa.x, dy=pb.y-pa.y;
+
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.classList.add('cpath');
+    /* Cubic bezier: pull control points perpendicular to avoid overlapping card */
+    const cp1x=pa.x+dx*.4, cp1y=pa.y+dy*.1;
+    const cp2x=pb.x-dx*.4, cp2y=pb.y-dy*.1;
+    p.setAttribute('d',`M${pa.x} ${pa.y} C${cp1x} ${cp1y} ${cp2x} ${cp2y} ${pb.x} ${pb.y}`);
+    p.setAttribute('marker-end','url(#ah)');
+    p.dataset.from=cn.from;p.dataset.to=cn.to;p.dataset.fp=cn.fp;p.dataset.tp=cn.tp;
+    p.style.pointerEvents='stroke';
+    p.addEventListener('click',()=>delConn(cn.from,cn.fp,cn.to,cn.tp));
+    csvg.appendChild(p);
+  }
+}
+
+/* ════ LOCK BOLT ════════════════════════════ */
+function toggleLock(cid){
+  const c=S.cards.find(x=>x.id===cid);if(!c)return;
+  c.locked=!c.locked;
+  const el=EL[cid];if(el){
+    const b=el.querySelector('.bolt-lock');
+    b.classList.remove('animT','animL');void b.offsetWidth;
+    b.classList.add(c.locked?'animT':'animL');
+    setTimeout(()=>{b.classList.remove('animT','animL');syncCardEl(c)},420);
+  }
+  save();toast2(c.locked?'🔩 本締め完了':'↺ ロック解除');
+}
+
+/* ════ CONNECT BOLTS ════════════════════════ */
+function handleConn(cid,port){
+  if(!csrc){
+    /* start: mark this bolt as source */
+    csrc={cid,port};
+    chint.textContent=`接続先カードの ● ボルトをタップ（同カードでキャンセル）`;
+    chint.classList.add('s');
+    toast2('接続先を選択…');
+  } else if(csrc.cid===cid){
+    /* cancel by clicking same card */
+    csrc=null;chint.classList.remove('s');toast2('キャンセル');
+  } else {
+    /* complete: create connection from csrc.port → this port */
+    const dup=S.conns.find(c=>c.from===csrc.cid&&c.fp===csrc.port&&c.to===cid&&c.tp===port);
+    if(!dup){
+      S.conns.push({from:csrc.cid,fp:csrc.port,to:cid,tp:port});
+      renderConns();save();toast2('⬡ 連結完了');
+    }else{toast2('既に接続済み')}
+    csrc=null;chint.classList.remove('s');
+  }
+  S.cards.forEach(c=>{const el=EL[c.id];if(el)syncCardEl(c)});
+}
+
+function delConn(from,fp,to,tp){
+  S.conns=S.conns.filter(c=>!(c.from===from&&c.fp===fp&&c.to===to&&c.tp===tp));
+  renderConns();save();toast2('接続を削除');
+}
+
+/* ════ CARD DRAG ════════════════════════════ */
+function setupCardPtrs(el,cid){
+  let pdPos=null,moved=false;
+  el.addEventListener('pointerdown',e=>{
+    if(e.target.closest('.bolt-lock')||e.target.closest('.bolt-conn'))return;
+    /* in connect mode: clicking card body = pick this card with any available bolt */
+    if(csrc!==null){
+      e.stopPropagation();
+      /* auto-select the "opposite" port to make a natural connection */
+      const port=(csrc.port==='br')?'tl':'br';
+      handleConn(cid,port);return;
+    }
+    const c=S.cards.find(x=>x.id===cid);if(!c||c.locked)return;
+    e.stopPropagation();
+    pdPos={x:e.clientX,y:e.clientY};moved=false;
+    el.setPointerCapture(e.pointerId);
+    cvsRect=cvs.getBoundingClientRect();
+    const w=s2w(e.clientX-cvsRect.left,e.clientY-cvsRect.top);
+    dragSt={cid,ox:w.x-c.x,oy:w.y-c.y};dragging=true;el.style.zIndex=50;
+  },{passive:false});
+  el.addEventListener('pointermove',e=>{
+    if(!dragSt||dragSt.cid!==cid)return;
+    if(Math.abs(e.clientX-pdPos.x)>4||Math.abs(e.clientY-pdPos.y)>4)moved=true;
+    const w=s2w(e.clientX-cvsRect.left,e.clientY-cvsRect.top);
+    const c=S.cards.find(x=>x.id===cid);if(!c)return;
+    c.x=snap(w.x-dragSt.ox);c.y=snap(w.y-dragSt.oy);
+    el.style.transform=`translate3d(${c.x}px,${c.y}px,0)`;renderConns();
+  });
+  el.addEventListener('pointerup',()=>{
+    el.style.zIndex='';
+    if(!moved&&pdPos)openModal(cid);
+    if(dragSt&&dragSt.cid===cid){dragging=false;dragSt=null;save()}
+    pdPos=null;
+  });
+}
+
+/* ════ CANVAS PAN / ZOOM ════════════════════ */
+function setupCanvas(){
+  cvs.addEventListener('pointerdown',e=>{
+    if(dragging||e.target.closest('.blc'))return;
+    panning=true;cvs.classList.add('panning');
+    panSt={cx:e.clientX,cy:e.clientY,px:vp.px,py:vp.py};
+    cvsRect=cvs.getBoundingClientRect();
+  });
+  cvs.addEventListener('pointermove',e=>{
+    if(!panning||dragging)return;
+    vp.px=panSt.px+(e.clientX-panSt.cx);vp.py=panSt.py+(e.clientY-panSt.cy);
+    clampVp();applyVp();
+  });
+  const endPan=()=>{panning=false;cvs.classList.remove('panning')};
+  cvs.addEventListener('pointerup',endPan);cvs.addEventListener('pointercancel',endPan);
+  cvs.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      panning=false;const t=e.touches;
+      const d=Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY);
+      const rect=cvs.getBoundingClientRect();
+      pinchSt={d,sc:vp.sc,px:vp.px,py:vp.py,
+        mcx:(t[0].clientX+t[1].clientX)/2-rect.left,
+        mcy:(t[0].clientY+t[1].clientY)/2-rect.top};
+    }
+  },{passive:true});
+  cvs.addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&pinchSt){
+      e.preventDefault();const t=e.touches;
+      const d=Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY);
+      const ns=Math.min(2.5,Math.max(0.25,pinchSt.sc*(d/pinchSt.d)));
+      const wx=(pinchSt.mcx-pinchSt.px)/pinchSt.sc,wy=(pinchSt.mcy-pinchSt.py)/pinchSt.sc;
+      vp.sc=ns;vp.px=pinchSt.mcx-wx*ns;vp.py=pinchSt.mcy-wy*ns;clampVp();applyVp();
+    }
+  },{passive:false});
+  cvs.addEventListener('touchend',()=>{pinchSt=null});
+  cvs.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const f=e.deltaY<0?1.1:.91;
+    const ns=Math.min(2.5,Math.max(0.25,vp.sc*f));
+    const rect=cvs.getBoundingClientRect();
+    const cx=e.clientX-rect.left,cy=e.clientY-rect.top;
+    const wx=(cx-vp.px)/vp.sc,wy=(cy-vp.py)/vp.sc;
+    vp.sc=ns;vp.px=cx-wx*ns;vp.py=cy-wy*ns;clampVp();applyVp();
+  },{passive:false});
+}
+
+/* ════ ADD CARD ═════════════════════════════ */
+function addCard(sz){
+  const rect=cvs.getBoundingClientRect();const s=SIZES[sz];
+  const w=s2w(rect.width/2,rect.height/2);
+  const c={id:'bl'+Date.now(),size:sz,
+    x:snap(w.x-s.w/2),y:snap(w.y-s.h/2),
+    title:'',tags:'',text:'',image:null,color:'#FF5500',locked:false};
+  S.cards.push(c);renderCards();save();
+  setTimeout(()=>openModal(c.id),60);
+}
+
+/* ════ MODAL ════════════════════════════════ */
+function getAllTags(){
+  const m=new Map();
+  S.cards.forEach(c=>{
+    if(!c.tags)return;
+    c.tags.split(',').map(t=>t.trim()).filter(Boolean).forEach(t=>{
+      m.set(t,(m.get(t)||0)+1);
+    });
+  });
+  /* sort by frequency desc */
+  return [...m.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);
+}
+
+function buildTagSuggestions(){
+  const sugg=document.getElementById('tagsugg');
+  const tags=getAllTags();
+  sugg.innerHTML='';
+  if(tags.length===0){sugg.classList.add('empty');return}
+  sugg.classList.remove('empty');
+  const cur=getTagSet();
+  tags.forEach(t=>{
+    const btn=document.createElement('button');
+    btn.className='tsugg'+(cur.has(t)?' on':'');
+    btn.textContent='#'+t;
+    btn.addEventListener('click',()=>toggleTag(t));
+    sugg.appendChild(btn);
+  });
+}
+
+function getTagSet(){
+  const v=document.getElementById('mtag').value;
+  return new Set(v.split(',').map(t=>t.trim()).filter(Boolean));
+}
+
+function toggleTag(tag){
+  const inp=document.getElementById('mtag');
+  const cur=getTagSet();
+  if(cur.has(tag)){cur.delete(tag)}else{cur.add(tag)}
+  inp.value=[...cur].join(', ');
+  /* sync chip states */
+  document.querySelectorAll('.tsugg').forEach(b=>{
+    const t=b.textContent.replace('#','');
+    b.classList.toggle('on',cur.has(t));
+  });
+}
+
+function openModal(cid){
+  const c=S.cards.find(x=>x.id===cid);if(!c)return;
+  editId=cid;pendingImg=c.image||null;
+  document.getElementById('mtit').value=c.title||'';
+  document.getElementById('mtag').value=c.tags||'';
+  document.getElementById('mtxt').value=c.text||'';
+  const pr=document.getElementById('mprev');
+  if(c.image){pr.src=c.image;pr.style.display='block'}
+  else{pr.removeAttribute('src');pr.style.display='none'}
+  document.getElementById('mfinp').value='';
+  document.querySelectorAll('.cdot').forEach(d=>d.classList.toggle('sel',d.dataset.c===(c.color||'#FF5500')));
+  buildTagSuggestions();
+  mover.classList.remove('h');
+  setTimeout(()=>document.getElementById('mtit').focus(),80);
+}
+
+function closeModal(){mover.classList.add('h');editId=null;pendingImg=null}
+
+function saveModal(){
+  if(!editId)return;
+  const c=S.cards.find(x=>x.id===editId);if(!c)return;
+  c.title=document.getElementById('mtit').value;
+  c.tags=document.getElementById('mtag').value;
+  c.text=document.getElementById('mtxt').value;
+  const sd=document.querySelector('.cdot.sel');if(sd)c.color=sd.dataset.c;
+  c.image=pendingImg; /* always use session var, never img.src */
+  syncCardEl(c);save();closeModal();toast2('保存完了！');
+}
+
+function deleteCard(){
+  if(!editId)return;
+  S.cards=S.cards.filter(c=>c.id!==editId);
+  S.conns=S.conns.filter(c=>c.from!==editId&&c.to!==editId);
+  renderAll();save();closeModal();toast2('削除しました');
+}
+
+function setupModal(){
+  document.getElementById('mbtnimg').addEventListener('click',()=>document.getElementById('mfinp').click());
+  document.getElementById('mfinp').addEventListener('change',e=>{
+    const f=e.target.files[0];if(!f)return;
+    toast2('画像を処理中...');
+    loadImg(f,900,.80,d=>{
+      pendingImg=d;
+      const pr=document.getElementById('mprev');pr.src=d;pr.style.display='block';
+      toast2('画像を読み込みました ✓');
+    });
+  });
+  document.getElementById('mbtnclr').addEventListener('click',()=>{
+    pendingImg=null;
+    const pr=document.getElementById('mprev');pr.removeAttribute('src');pr.style.display='none';
+    document.getElementById('mfinp').value='';toast2('画像を削除しました');
+  });
+  document.querySelectorAll('.cdot').forEach(d=>{
+    d.addEventListener('click',()=>{
+      document.querySelectorAll('.cdot').forEach(x=>x.classList.remove('sel'));d.classList.add('sel');
+    });
+  });
+  /* sync tag chips when user edits tag field manually */
+  document.getElementById('mtag').addEventListener('input',()=>{
+    const cur=getTagSet();
+    document.querySelectorAll('.tsugg').forEach(b=>{
+      b.classList.toggle('on',cur.has(b.textContent.replace('#','')));
+    });
+  });
+  document.getElementById('mbsav').addEventListener('click',saveModal);
+  document.getElementById('mbdel').addEventListener('click',deleteCard);
+  mover.addEventListener('click',e=>{if(e.target===mover)closeModal()});
+}
+
+/* ════ IMAGE LOAD — 3-level fallback ════════
+   1. createImageBitmap  (most reliable, no CORS issues)
+   2. HTMLImageElement   (fallback)
+   3. FileReader base64  (raw, no resize — last resort)
+════════════════════════════════════════════ */
+function loadImg(file,maxW,quality,cb){
+  /* Level 1 */
+  if(typeof createImageBitmap==='function'){
+    createImageBitmap(file).then(bmp=>{
+      const data=bitmapToDataURL(bmp,maxW,quality);bmp.close();cb(data);
+    }).catch(()=>loadImgFallback(file,maxW,quality,cb));
+  }else{
+    loadImgFallback(file,maxW,quality,cb);
+  }
+}
+
+function bitmapToDataURL(bmp,maxW,q){
+  let w=bmp.width,h=bmp.height;
+  if(w>maxW){h=Math.round(h*maxW/w);w=maxW}
+  const cnv=document.createElement('canvas');cnv.width=w;cnv.height=h;
+  cnv.getContext('2d').drawImage(bmp,0,0,w,h);
+  return cnv.toDataURL('image/jpeg',q);
+}
+
+function loadImgFallback(file,maxW,quality,cb){
+  /* Level 2 */
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+    let w=img.width,h=img.height;
+    if(w>maxW){h=Math.round(h*maxW/w);w=maxW}
+    const cnv=document.createElement('canvas');cnv.width=w;cnv.height=h;
+    cnv.getContext('2d').drawImage(img,0,0,w,h);
+    URL.revokeObjectURL(url);
+    cb(cnv.toDataURL('image/jpeg',quality));
+  };
+  img.onerror=()=>{
+    URL.revokeObjectURL(url);
+    /* Level 3 — raw FileReader (no resize) */
+    toast2('⚠ 圧縮に失敗 — 元データで保存');
+    const fr=new FileReader();
+    fr.onload=ev=>{if(ev.target.result)cb(ev.target.result);else toast2('⚠ 画像の読み込みに失敗')};
+    fr.onerror=()=>toast2('⚠ 画像の読み込みに失敗');
+    fr.readAsDataURL(file);
+  };
+  img.src=url;
+}
+
+/* ════ STORAGE ══════════════════════════════ */
+function save(){
+  try{localStorage.setItem('boltlog_v2',JSON.stringify(S))}
+  catch(e){toast2('⚠ ストレージ容量超過 — 画像サイズを減らしてください')}
+}
+function load(){
+  /* try v2 first, migrate from v1 */
+  try{
+    const raw=localStorage.getItem('boltlog_v2')||localStorage.getItem('boltlog_v1');
+    if(raw){const p=JSON.parse(raw);S.cards=p.cards||[];S.conns=p.conns||[]}
+  }catch(e){console.warn('load failed',e)}
+}
+
+/* ════ JSON IO ══════════════════════════════ */
+function exportJSON(){
+  const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`boltlog-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();URL.revokeObjectURL(a.href);toast2('設計図を書き出しました');
+}
+function importJSON(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    try{const p=JSON.parse(ev.target.result);
+      if(p.cards){S.cards=p.cards;S.conns=p.conns||[];renderAll();save();toast2('設計図を読み込みました')}}
+    catch(er){toast2('⚠ 読み込みエラー')}
+  };
+  r.readAsText(f);e.target.value='';
+}
+
+/* ════ TOOLBAR ══════════════════════════════ */
+function setupToolbar(){
+  document.getElementById('btn-add').addEventListener('click',e=>{e.stopPropagation();spick.classList.toggle('h')});
+  document.querySelectorAll('.sopt').forEach(o=>{
+    o.addEventListener('click',()=>{addCard(o.dataset.sz);spick.classList.add('h')});
+  });
+  document.addEventListener('click',e=>{
+    if(!spick.contains(e.target)&&e.target!==document.getElementById('btn-add'))spick.classList.add('h');
+  });
+  document.getElementById('btn-export').addEventListener('click',exportJSON);
+  document.getElementById('btn-import').addEventListener('click',()=>document.getElementById('jimp').click());
+  document.getElementById('jimp').addEventListener('change',importJSON);
+}
+
+/* ════ HELPERS ══════════════════════════════ */
+function snap(v){return Math.round(v/GRID)*GRID}
+function toast2(m){
+  toast.textContent=m;toast.classList.add('s');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>toast.classList.remove('s'),2600);
+}
+
+/* ════ INIT ═════════════════════════════════ */
+function init(){
+  load();
+  const sw=window.innerWidth,sh=window.innerHeight-50-66;
+  vp.px=sw/2-(CVSZ/2);vp.py=sh/2-(CVSZ/2);
+  setupCanvas();setupToolbar();setupModal();renderAll();
+  if(S.cards.length===0)setTimeout(()=>toast2('＋ BOLT-LOG をタップして開始'),400);
+}
+init();
+</script>
+</body>
+</html>
